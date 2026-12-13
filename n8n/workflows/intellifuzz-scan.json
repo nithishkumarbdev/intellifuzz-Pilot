@@ -1,0 +1,479 @@
+{
+  "id": "intellifuzz-scan-001",
+  "name": "IntelliFuzz Scan",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "intellifuzz-scan",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-trigger",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -1120,
+        300
+      ],
+      "webhookId": "intellifuzz-scan"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-target",
+              "leftValue": "={{ $json.body.target }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "cond-spec",
+              "leftValue": "={{ $json.body.spec }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "validate-input",
+      "name": "Validate Input",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -900,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "err-1",
+              "name": "status",
+              "value": "rejected",
+              "type": "string"
+            },
+            {
+              "id": "err-2",
+              "name": "error",
+              "value": "Request must include both 'target' and 'spec' fields",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "invalid-input-response",
+      "name": "Invalid Input",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -680,
+        460
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "id": "respond-invalid",
+      "name": "Respond Invalid",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        -460,
+        460
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.INTELLIFUZZ_BASE_URL }}/scan",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { \"spec_path\": $json.body.spec, \"target_base_url\": $json.body.target, \"auth_header\": $json.body.auth_header, \"auth_value\": $json.body.auth_value, \"formats\": $json.body.formats || [\"json\", \"markdown\", \"html\"], \"use_llm\": $json.body.use_llm !== false } }}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "run-intellifuzz-scan",
+      "name": "Run IntelliFuzz Scan",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        -680,
+        200
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-scan-status",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "completed",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "scan-succeeded",
+      "name": "Scan Succeeded?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -460,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-findings",
+              "leftValue": "={{ $json.findings_detected }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "branch-on-findings",
+      "name": "Findings Detected?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -240,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "found-1",
+              "name": "status",
+              "value": "={{ $json.status }}",
+              "type": "string"
+            },
+            {
+              "id": "found-2",
+              "name": "findings_detected",
+              "value": true,
+              "type": "boolean"
+            },
+            {
+              "id": "found-3",
+              "name": "scan_id",
+              "value": "={{ $json.scan_id }}",
+              "type": "string"
+            },
+            {
+              "id": "found-4",
+              "name": "summary",
+              "value": "={{ $json.summary }}",
+              "type": "object"
+            },
+            {
+              "id": "found-5",
+              "name": "reports",
+              "value": "={{ $json.reports }}",
+              "type": "object"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "shape-findings-result",
+      "name": "Shape Findings Result",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -20,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "clean-1",
+              "name": "status",
+              "value": "={{ $json.status }}",
+              "type": "string"
+            },
+            {
+              "id": "clean-2",
+              "name": "findings_detected",
+              "value": false,
+              "type": "boolean"
+            },
+            {
+              "id": "clean-3",
+              "name": "scan_id",
+              "value": "={{ $json.scan_id }}",
+              "type": "string"
+            },
+            {
+              "id": "clean-4",
+              "name": "summary",
+              "value": "={{ $json.summary }}",
+              "type": "object"
+            },
+            {
+              "id": "clean-5",
+              "name": "reports",
+              "value": "={{ $json.reports }}",
+              "type": "object"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "shape-clean-result",
+      "name": "Shape Clean Result",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -20,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "fail-1",
+              "name": "status",
+              "value": "={{ $json.status }}",
+              "type": "string"
+            },
+            {
+              "id": "fail-2",
+              "name": "findings_detected",
+              "value": false,
+              "type": "boolean"
+            },
+            {
+              "id": "fail-3",
+              "name": "scan_id",
+              "value": "={{ $json.scan_id }}",
+              "type": "string"
+            },
+            {
+              "id": "fail-4",
+              "name": "error",
+              "value": "={{ $json.error }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "shape-failed-result",
+      "name": "Shape Failed Result",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -240,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "respond-result",
+      "name": "Respond Result",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        200,
+        240
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Validate Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Input": {
+      "main": [
+        [
+          {
+            "node": "Run IntelliFuzz Scan",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Invalid Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Invalid Input": {
+      "main": [
+        [
+          {
+            "node": "Respond Invalid",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run IntelliFuzz Scan": {
+      "main": [
+        [
+          {
+            "node": "Scan Succeeded?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Scan Succeeded?": {
+      "main": [
+        [
+          {
+            "node": "Findings Detected?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Shape Failed Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Findings Detected?": {
+      "main": [
+        [
+          {
+            "node": "Shape Findings Result",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Shape Clean Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Shape Findings Result": {
+      "main": [
+        [
+          {
+            "node": "Respond Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Shape Clean Result": {
+      "main": [
+        [
+          {
+            "node": "Respond Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Shape Failed Result": {
+      "main": [
+        [
+          {
+            "node": "Respond Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
