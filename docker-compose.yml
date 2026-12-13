@@ -1,0 +1,62 @@
+# docker compose up
+#
+# Brings up three services:
+#   vulnerable-api  - the local demo/test target (port 8001)
+#   intellifuzz     - the scan engine itself, exposing POST /scan (port 8000)
+#   n8n             - the workflow orchestrator (port 5678)
+#
+# After `docker compose up`, import n8n/workflows/intellifuzz-scan.json
+# into n8n (http://localhost:5678) and trigger it via its webhook - see
+# the README's "n8n Automation" section for the exact steps.
+#
+# NOTE: this compose file was written against standard Docker Compose
+# syntax and YAML-validated, but could not be EXECUTED in the
+# environment this project was built in (no Docker daemon available
+# there) - see PROJECT_STATE.md for exactly what was and wasn't verified.
+
+services:
+  vulnerable-api:
+    build: ./vulnerable-api
+    ports:
+      - "8001:8001"
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  intellifuzz:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      # vulnerable-api is reached by its Compose service name, not
+      # localhost, since the two run in separate containers.
+      - ALLOWED_TARGETS=http://vulnerable-api:8001
+      - INTELLIFUZZ_SPEC_DIR=examples
+      - INTELLIFUZZ_REPORT_DIR=/app/reports
+      - LLM_PROVIDER=${LLM_PROVIDER:-fake}
+      - LLM_API_KEY=${LLM_API_KEY:-}
+      - LLM_MODEL=${LLM_MODEL:-gpt-4o-mini}
+      - LLM_BASE_URL=${LLM_BASE_URL:-https://api.openai.com/v1}
+    volumes:
+      - ./reports:/app/reports
+    depends_on:
+      vulnerable-api:
+        condition: service_healthy
+
+  n8n:
+    image: n8nio/n8n:latest
+    ports:
+      - "5678:5678"
+    environment:
+      - N8N_SECURE_COOKIE=false
+      - INTELLIFUZZ_BASE_URL=http://intellifuzz:8000
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./n8n/workflows:/workflows:ro
+    depends_on:
+      - intellifuzz
+
+volumes:
+  n8n_data:
